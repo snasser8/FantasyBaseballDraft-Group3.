@@ -11,12 +11,14 @@ import org.junit.Test;
 //isPitcher field will be false 
 public class TestPlayer {
 	private Player player;
-	private PlayerStats placeholder;
+	private PitcherStats placeholder;
 	
 	
 	@Before
 	public void setup() {
-		this.player=new Player(placeholder);
+		placeholder = new PitcherStats();
+		placeholder.setStat(1, "Placeholder Player");
+		this.player = new Player(placeholder);
 		
 	}
 	@Test

@@ -1,25 +1,6 @@
-<<<<<<< HEAD
 package fantasy;
 
-import java.util.List;
-
-/** Sarah's SN skeleton. Signatures are provisional until the team agrees on its interfaces. */
-public class FantasyDraft {
-    public List<String> parseCommand(String input) {
-        throw new UnsupportedOperationException("TODO: parseCommand");
-    }
-
-    public String dispatchCommand(String input) {
-        throw new UnsupportedOperationException("TODO: dispatchCommand");
-    }
-
-    public String formatTeam(String teamId) {
-        throw new UnsupportedOperationException("TODO: formatTeam");
-    }
-}
-=======
-package fantasy;
-
+import java.io.File;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.math.BigDecimal;
@@ -39,6 +20,8 @@ import java.util.stream.Collectors;
 public class FantasyDraft {
     private static final Pattern TOKEN = Pattern.compile("\\G\\s*(?:\"([^\"]*)\"|([^\\s\"]+))(?=\\s|$)");
 
+    private static final int RANKING_LIMIT = 50;
+
     private final Map<String, BigDecimal> pitchers;
     private final Draft draft = new Draft();
     private final List<Player> availablePlayers = new ArrayList<>();
@@ -50,11 +33,12 @@ public class FantasyDraft {
     }
 
     public FantasyDraft(Map<String, BigDecimal> pitchers) {
+        this(pitchers, pitchers.keySet().stream().map(name -> new Player("P", name)).toList());
+    }
+
+    private FantasyDraft(Map<String, BigDecimal> pitchers, List<Player> catalog) {
         this.pitchers = Map.copyOf(pitchers);
-        // Register available pitchers
-        for (String playerName : pitchers.keySet()) {
-            registerAvailablePlayer(new Player("P", playerName));
-        }
+        availablePlayers.addAll(catalog);
 
         // Connect Joseph's draft commands
         registerDraftCommand("IDRAFT",
@@ -62,6 +46,23 @@ public class FantasyDraft {
 
         registerDraftCommand("ODRAFT",
                 arguments -> handleDraftCommand(arguments, null));
+    }
+
+    static FantasyDraft fromDatabase(Database database) {
+        Map<String, BigDecimal> pitcherInnings = new LinkedHashMap<>();
+        List<Player> catalog = database.draftCatalog();
+        for (Player player : catalog) {
+            if (player.isPitcher()) {
+                pitcherInnings.put(player.getName(), BigDecimal.valueOf(player.getStat("IP")));
+            }
+        }
+
+        FantasyDraft app = new FantasyDraft(pitcherInnings, catalog);
+        app.registerDraftCommand("OVERALL", arguments -> arguments.size() > 1
+                ? "Usage: OVERALL [position]"
+                : MainMethod.formatOverall(arguments.isEmpty() ? "" : arguments.get(0),
+                        catalog, database.getBattervaluation()));
+        return app;
     }
 
     public void registerAvailablePlayer(Player player) {
@@ -97,10 +98,7 @@ public class FantasyDraft {
                 arguments.get(0),
                 teamId,
                 availablePlayers,
-                playerName -> draftedTeams.keySet().stream()
-                        .anyMatch(existing ->
-                                Draft.normalizeName(existing)
-                                        .equals(Draft.normalizeName(playerName))),
+                this::isRecordedPick,
                 this::recordPick);
     }
 
@@ -125,9 +123,20 @@ public class FantasyDraft {
 
     /** Records a successful pick for TEAM and removes it from the available rankings. */
     public void recordPick(String playerName, String teamId) {
-        if (draftedTeams.putIfAbsent(playerName, teamKey(teamId)) != null) {
+        if (isRecordedPick(playerName)) {
             throw new IllegalArgumentException(playerName + " is already drafted.");
         }
+        draftedTeams.put(playerName, teamKey(teamId));
+        String key = Draft.normalizeName(playerName);
+        availablePlayers.stream()
+                .filter(player -> Draft.normalizeName(player.getName()).equals(key))
+                .forEach(player -> player.setDrafted(true));
+    }
+
+    private boolean isRecordedPick(String playerName) {
+        String key = Draft.normalizeName(playerName);
+        return draftedTeams.keySet().stream()
+                .anyMatch(existing -> Draft.normalizeName(existing).equals(key));
     }
 
     public String dispatchCommand(String input) {
@@ -175,9 +184,10 @@ public class FantasyDraft {
 
     private String formatPitchers() {
         String ranking = pitchers.entrySet().stream()
-                .filter(pitcher -> !draftedTeams.containsKey(pitcher.getKey()))
+                .filter(pitcher -> !isRecordedPick(pitcher.getKey()))
                 .sorted(Map.Entry.<String, BigDecimal>comparingByValue(Comparator.reverseOrder())
                         .thenComparing(Map.Entry.comparingByKey()))
+                .limit(RANKING_LIMIT)
                 .map(pitcher -> pitcher.getKey() + "\t" + pitcher.getValue().toPlainString())
                 .collect(Collectors.joining("\n"));
         return ranking.isEmpty() ? "No available pitchers." : "Pitcher\tIP\n" + ranking;
@@ -198,7 +208,13 @@ public class FantasyDraft {
     }
 
     public static void main(String[] args) {
-        new FantasyDraft().run(System.in, System.out);
+        Database database = new Database();
+        if (!database.addtoPlayerStatsDBFile(new File("mlb_al_batter_stats_2023.txt"))
+                || !database.addtoPlayerStatsDBFile(new File("mlb_al_pitching_stats_2023.txt"))
+                || !database.populateDB()) {
+            System.err.println("Could not load the player database. Run from the project folder.");
+            return;
+        }
+        fromDatabase(database).run(System.in, System.out);
     }
 }
->>>>>>> origin/sn-sprint1

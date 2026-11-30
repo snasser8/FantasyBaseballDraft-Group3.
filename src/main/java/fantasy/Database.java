@@ -2,6 +2,10 @@ package fantasy;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Scanner;
@@ -70,6 +74,25 @@ public class Database {
 	
 	
 	
+    /** Returns one season record per player, preferring the combined totals row. */
+    List<Player> draftCatalog() {
+        Map<String, Player> catalog = new LinkedHashMap<>();
+        List<Player> eligible = new ArrayList<>(Batters);
+        eligible.addAll(pitchers);
+        for (Player player : eligible) {
+            String id = switch (player.getPlayerstats()) {
+                case BatterStats batter -> batter.getNameAdditional();
+                case PitcherStats pitcher -> pitcher.getNameAdditional();
+                default -> null;
+            };
+            String key = (player.isPitcher() ? "P:" : "B:")
+                    + (id == null || id.isBlank() ? Draft.normalizeName(player.getName()) : id);
+            catalog.merge(key, player,
+                    (previous, current) -> "TOT".equals(current.getTeam()) ? current : previous);
+        }
+        return List.copyOf(catalog.values());
+    }
+
 	public static Set<String> getBatterStats() {
 		return BATTER_STATS;
 	}
@@ -410,7 +433,6 @@ public boolean hasPitcherStat(String stat) {
 	public boolean populateDB() {
 		ArrayList<ArrayList<String>> stats=	getPlayersStats();
 		
-		 System.out.println("rows from getPlayersStats: " + stats.size());
 		
 		if(stats==null||stats.isEmpty()) {
 			
@@ -564,7 +586,7 @@ public boolean hasPitcherStat(String stat) {
 	            rightFielders.add(player);
 	            Batters.add(player);
 	        }
-	        case "D"  -> { /* Ignored per assignment spec */ }
+	        case "D", "Invalid" -> { /* No eligible fielding position. */ }
 	        default   -> System.out.println("Invalid position: " + position);
 	    }
 	}
@@ -636,7 +658,7 @@ public boolean hasPitcherStat(String stat) {
 	public boolean addtoPlayerStatsDBFile(File file) {
 		
            int count =0;
-		try(Scanner scanner = new Scanner(file)){
+		try(Scanner scanner = new Scanner(file, StandardCharsets.UTF_8.name())){
 			while(scanner.hasNextLine()) {
 				
 				String data = scanner.nextLine();

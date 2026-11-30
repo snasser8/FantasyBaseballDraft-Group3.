@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 package fantasy;
 
 import java.text.Normalizer;
@@ -10,47 +9,53 @@ public class Player {
 	private boolean drafted;
 	private String name;
 	private int rank;
-	
+
 	private PlayerStats playerstats;
-	
+
 	private  static Set<String> validPositionSet = Set.of("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF");
 	private String team;
 	private String normLast;
 	private char firstInitial;
-	
-	
-	//I used a interface that both a batter type and hitter type both implement because we don't know know the type of stats a player will have until runtime 
+
+
+	Player(String position, String name) {
+		this.position = position;
+		this.name = name;
+		this.pitcher = "P".equals(position);
+	}
+
+	//I used a interface that both a batter type and hitter type both implement because we don't know know the type of stats a player will have until runtime
 	Player( PlayerStats playerStats){
-		
+
 		if(playerStats.getPosition().equals("P")) {
 			this.pitcher=true;
 			playerstats =  playerStats;
-			
-			this.name = normalize(playerStats.getName());
+
+			this.name = playerStats.getName().replaceAll("[*#]+$", "");
 			this.position= playerStats.getPosition();
-			
+
 			drafted= false;
-			
+
 			this.team = playerStats.getTeam();
 			this.rank= playerStats.getRk();
-			
-			
-			
-			
+
+
+
+
 		}else {
 			this.pitcher=false;
 			playerstats= playerStats;
-			this.name = playerStats.getName();
+			this.name = playerStats.getName().replaceAll("[*#]+$", "");
 			this.position= playerStats.getPosition();
-			
+
 			drafted= false;
-			
+
 			this.team = playerStats.getTeam();
 			this.rank= playerStats.getRk();
 		}
-		
+
 	}
-	
+
 	public static String normalize(String s) {
 	    if (s == null) return "";
 	    return Normalizer.normalize(s, Normalizer.Form.NFD)
@@ -62,37 +67,37 @@ public class Player {
 	            .replaceAll("\\s+", " ");
 	}
 
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	//this is the stat that we will use for the eval function and it will return what the player object is because batter and picther share a common interface 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	//this is the stat that we will use for the eval function and it will return what the player object is because batter and picther share a common interface
 	public double getStat(String s) {
-		
-		
-		
+
+
+
 		return playerstats.getStat(s);
-		
+
 	}
-	
-	
-	
-	
+
+
+
+
 	public boolean isDrafted() {
 		return drafted;
 	}
@@ -143,7 +148,7 @@ public class Player {
 		return position;
 	}
 	public  boolean vaildPosition() {
-		
+
 		return validPositionSet.contains(position);
 	}
 	public void setPosition(String position) {
@@ -168,55 +173,9 @@ public class Player {
 		return "Player [position=" + position + ", pitcher=" + pitcher + ", name=" + name + ", playerstats="
 				+ playerstats + "]";
 	}
-	
-	
-	
 
 
-}
-=======
-package fantasy;
 
-import java.util.Set;
 
-public class Player {
-	private String position;
-	private boolean pitcher;
-	private String name;
-	private  static Set<String> validPositionSet = Set.of("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF");
-	Player(String position,String name ){
-		this.name = name;
-		this.position = position;
-		if(this.position.equals("P")) {
-			this.pitcher=true;
-		}else {
-			this.pitcher=false;
-		}
-		
-	}
-	
-	public String getPosition() {
-		return position;
-	}
-	public  boolean vaildPosition() {
-		
-		return validPositionSet.contains(position);
-	}
-	public void setPosition(String position) {
-		this.position = position;
-	}
-	public boolean isPitcher() {
-		return pitcher;
-	}
-	public void setPitcher(boolean pitcher) {
-		this.pitcher = pitcher;
-	}
-	public String getName() {
-		return name;
-	}
-	public void setName(String name) {
-		this.name = name;
-	}
 
 }
->>>>>>> origin/sn-sprint1
