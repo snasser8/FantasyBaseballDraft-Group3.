@@ -6,7 +6,7 @@ import java.util.*;
 public class Team {
     private static final List<String> FIELD_POSITIONS = List.of(
             "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF");
-    private static final int MAX_PITCHERS = 5;
+    static final int MAX_PITCHERS = 5;
 
     private final Map<String, String> fielders = new LinkedHashMap<>();
     private final List<String> pitchers = new ArrayList<>();
@@ -36,16 +36,22 @@ public class Team {
 
     // Shows fielders in position order, followed by pitchers in draft order.
     public String getRoster() {
-        List<String> rosterLines = new ArrayList<>();
+        return String.join("\n", rosterPositions().entrySet().stream()
+                .map(pick -> pick.getValue() + ": " + pick.getKey())
+                .toList());
+    }
+
+    Map<String, String> rosterPositions() {
+        Map<String, String> positions = new LinkedHashMap<>();
         for (String position : FIELD_POSITIONS) {
             if (fielders.containsKey(position)) {
-                rosterLines.add(position + ": " + fielders.get(position));
+                positions.put(fielders.get(position), position);
             }
         }
-        for (int pitcherNumber = 0; pitcherNumber < pitchers.size(); pitcherNumber++) {
-            rosterLines.add("P" + (pitcherNumber + 1) + ": " + pitchers.get(pitcherNumber));
+        for (int i = 0; i < pitchers.size(); i++) {
+            positions.put(pitchers.get(i), "P" + (i + 1));
         }
-        return String.join("\n", rosterLines);
+        return positions;
     }
 
     public int getPitcherCount() {
