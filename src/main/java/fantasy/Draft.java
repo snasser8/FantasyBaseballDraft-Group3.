@@ -101,6 +101,7 @@ public class Draft {
         String withoutAccents = Normalizer.normalize(playerName, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}+", "");
         return withoutAccents.toLowerCase(Locale.ROOT)
+                .replaceAll("\\s+", " ")
                 .replaceAll("[^a-z0-9, ]", "")
                 .replaceAll("\\s+", " ").strip();
     }
@@ -128,7 +129,8 @@ public class Draft {
                     && !requestedFirstName.isEmpty()
                     && playerParts[1].startsWith(requestedFirstName);
         }
-        return requested.equals(playerParts[0])
+        return requested.equals(normalizeName(playerName))
+                || requested.equals(playerParts[0])
                 || requested.equals(playerParts[1] + " " + playerParts[0]);
     }
 

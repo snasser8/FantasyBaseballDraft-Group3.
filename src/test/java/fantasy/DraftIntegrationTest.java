@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.PrintStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,41 @@ import org.junit.Test;
 
 /** Tests IDRAFT, ODRAFT, duplicate picks, and roster integration. */
 public class DraftIntegrationTest {
+
+    @Test
+    public void realDatabasePicksUpdateBothRankingsAndRosters() {
+        Database database = new Database();
+        assertTrue(database.addtoPlayerStatsDBFile(new File("mlb_al_batter_stats_2023.txt")));
+        assertTrue(database.addtoPlayerStatsDBFile(new File("mlb_al_pitching_stats_2023.txt")));
+        assertTrue(database.populateDB());
+        assertEquals(165, database.getBatters().size());
+        assertEquals(200, database.getPitchers().size());
+        FantasyDraft app = FantasyDraft.fromDatabase(database);
+
+        String batters = app.dispatchCommand("OVERALL");
+        String pitchers = app.dispatchCommand("POVERALL");
+        assertEquals(50, batters.lines().count());
+        assertEquals(51, pitchers.lines().count()); // Includes the header.
+        assertTrue(app.dispatchCommand("OVERALL 1b").contains("Yandy Díaz"));
+        assertTrue(batters.contains("Yandy Díaz"));
+        assertTrue(pitchers.contains("Gerrit Cole"));
+        assertEquals(1, pitchers.lines().filter(row -> row.startsWith("Aaron Civale")).count());
+        assertTrue(pitchers.contains("Aaron Civale\t122.1"));
+
+        assertTrue(app.dispatchCommand("IDRAFT \"Diaz, Y\"").contains("Ambiguous"));
+        assertTrue(app.dispatchCommand("IDRAFT \"Diaz, Yandy\"").contains("team A"));
+        assertTrue(app.dispatchCommand("ODRAFT \"Cole, G\" B").contains("team B"));
+        assertTrue(app.dispatchCommand("ODRAFT \"Civale, A\" C").contains("team C"));
+        assertTrue(app.dispatchCommand("IDRAFT \"Gerrit Cole\"").contains("already drafted"));
+        assertTrue(app.dispatchCommand("TEAM A").contains("Yandy Díaz"));
+        assertTrue(app.dispatchCommand("TEAM B").contains("Gerrit Cole"));
+        assertFalse(app.dispatchCommand("OVERALL").contains("Yandy Díaz"));
+        assertFalse(app.dispatchCommand("OVERALL 1B").contains("Yandy Díaz"));
+        assertFalse(app.dispatchCommand("POVERALL").contains("Gerrit Cole"));
+        assertFalse(app.dispatchCommand("POVERALL").contains("Aaron Civale"));
+        assertEquals(50, app.dispatchCommand("OVERALL").lines().count());
+        assertEquals(51, app.dispatchCommand("POVERALL").lines().count());
+    }
 
     @Test
     public void commandLoopRunsBothDraftCommands() {

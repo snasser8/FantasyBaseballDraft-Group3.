@@ -26,7 +26,9 @@ Planned features:
 
 First sprint's working commands:
 
+OVERALL — Displays the top 50 available batters by batting average, optionally filtered by position.
+
 IDRAFT — Drafts a player to Team A.
 ODRAFT — Records a draft pick for Teams A, B, C, or D.
 TEAM — Displays players drafted by a team.
-POVERALL — Displays available pitchers and removes pitchers once drafted.
+POVERALL — Displays the top 50 available pitchers by innings pitched.
