@@ -14,7 +14,7 @@ import java.util.function.Predicate;
 
 /** Records picks for four fantasy teams and prevents duplicate selections. */
 public class Draft {
-    private static final Set<String> VALID_TEAMS = Set.of("A", "B", "C", "D");
+    static final Set<String> VALID_TEAMS = Set.of("A", "B", "C", "D");
 
     private final Map<String, Team> teams = new LinkedHashMap<>();
     private final Set<String> draftedPlayers = new HashSet<>();
@@ -56,6 +56,11 @@ public class Draft {
         return team == null ? "" : team.getRoster();
     }
 
+    Map<String, String> rosterPositions(String teamId) {
+        Team team = teams.get(teamId);
+        return team == null ? Map.of() : team.rosterPositions();
+    }
+
     public int getPitcherCount(String teamId) {
         if (teamId == null) {
             return 0;
@@ -63,6 +68,16 @@ public class Draft {
         Team team = teams.get(teamId.strip().toUpperCase(Locale.ROOT));
         return team == null ? 0 : team.getPitcherCount();
     }
+    
+
+    public void clearPicks() {
+    	draftedPlayers.clear();
+
+    	for (String teamId : VALID_TEAMS) {
+    		teams.put(teamId, new Team());
+    	}
+    }
+
 
     // Resolve a name before recording an IDRAFT or ODRAFT selection.
     public String draftByName(String playerQuery, String teamId, Collection<Player> playerCatalog,
@@ -106,7 +121,7 @@ public class Draft {
                 .replaceAll("\\s+", " ").strip();
     }
 
-    private List<Player> findMatchingPlayers(String query, Collection<Player> playerCatalog) {
+    List<Player> findMatchingPlayers(String query, Collection<Player> playerCatalog) {
         List<Player> matches = new ArrayList<>();
         if (query == null || query.isBlank() || playerCatalog == null) {
             return matches;
