@@ -68,6 +68,16 @@ public class Draft {
         Team team = teams.get(teamId.strip().toUpperCase(Locale.ROOT));
         return team == null ? 0 : team.getPitcherCount();
     }
+    
+
+    public void clearPicks() {
+    	draftedPlayers.clear();
+
+    	for (String teamId : VALID_TEAMS) {
+    		teams.put(teamId, new Team());
+    	}
+    }
+
 
     // Resolve a name before recording an IDRAFT or ODRAFT selection.
     public String draftByName(String playerQuery, String teamId, Collection<Player> playerCatalog,
@@ -111,7 +121,7 @@ public class Draft {
                 .replaceAll("\\s+", " ").strip();
     }
 
-    private List<Player> findMatchingPlayers(String query, Collection<Player> playerCatalog) {
+    List<Player> findMatchingPlayers(String query, Collection<Player> playerCatalog) {
         List<Player> matches = new ArrayList<>();
         if (query == null || query.isBlank() || playerCatalog == null) {
             return matches;

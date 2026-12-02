@@ -28,6 +28,13 @@ public class FantasyDraft {
     private final Map<String, String> draftedTeams = new LinkedHashMap<>();
     private final Map<String, Function<List<String>, String>> draftCommands = new HashMap<>();
 
+    // Start with batting average and innings pitched for rankings.
+    private SimpleEvaluation battingEvaluation =
+            new SimpleEvaluation("BA", Database.getBatterStats());
+
+    private SimpleEvaluation pitchingEvaluation =
+            new SimpleEvaluation("IP", Database.getPitcherStats());
+
     public FantasyDraft() {
         this(Map.of());
     }
@@ -58,10 +65,14 @@ public class FantasyDraft {
         }
 
         FantasyDraft app = new FantasyDraft(pitcherInnings, catalog);
-        app.registerDraftCommand("OVERALL", arguments -> arguments.size() > 1
-                ? "Usage: OVERALL [position]"
-                : MainMethod.formatOverall(arguments.isEmpty() ? "" : arguments.get(0),
-                        catalog, database.getBattervaluation()));
+
+        // Use the selected batting formula for rankings.
+        app.registerDraftCommand("OVERALL",
+                arguments -> arguments.size() > 1
+                        ? "Usage: OVERALL [position]"
+                        : app.showBatterRankings(
+                                arguments.isEmpty() ? "" : arguments.get(0)));
+
         return app;
     }
 
@@ -147,11 +158,16 @@ public class FantasyDraft {
             }
             String command = tokens.get(0).toUpperCase(Locale.ROOT);
             return switch (command) {
-                case "POVERALL" -> tokens.size() == 1 ? formatPitchers() : "Usage: POVERALL";
-                case "TEAM" -> tokens.size() == 2 ? formatTeam(tokens.get(1)) : "Usage: TEAM <team>";
+            	case "POVERALL" -> tokens.size() == 1 ? showPitcherRankings(): "Usage: POVERALL";
+                case "TEAM" -> tokens.size() == 2 ? formatTeam(tokens.get(1)): "Usage: TEAM <team>";
                 case "STARS" -> tokens.size() == 2
                         ? formatRoster(tokens.get(1), true) : "Usage: STARS <team>";
                 case "OVERALL", "IDRAFT", "ODRAFT" -> runDraftCommand(command, tokens);
+                // Show player stats or change the ranking formulas.
+                case "STATS" -> tokens.size() == 2 ? showPlayerStats(tokens.get(1)): "Usage: STATS \"playerName\"";
+                case "EVALFUN", "PEVALFUN" -> changeEvaluation(command,input.strip().substring(tokens.get(0).length()).strip());
+                // Load a previously saved fantasy draft.
+                case "RESTORE" -> tokens.size() == 2 ? restoreSavedDraft(tokens.get(1)): "Usage: RESTORE filename";
                 case "QUIT" -> tokens.size() == 1 ? "" : "Usage: QUIT";
                 default -> "Unknown command: " + tokens.get(0);
             };
@@ -227,6 +243,238 @@ public class FantasyDraft {
             if (!response.isEmpty()) {
                 output.println(response);
             }
+        }
+    }
+
+    // Show batting or pitching statistics for one player.
+    private String showPlayerStats(String playerName) {
+
+        List<Player> matches =
+                draft.findMatchingPlayers(
+                        playerName, availablePlayers);
+
+        if (matches.isEmpty()) {
+            return "Player not found: " + playerName;
+        }
+
+        if (matches.size() > 1) {
+            return "More than one player matches: " + playerName;
+        }
+
+        Player player = matches.get(0);
+
+        if (player.getPlayerstats() == null) {
+            return "No statistics available for "
+                    + player.getName();
+        }
+
+        String[] stats;
+
+        if (player.isPitcher()) {
+            stats = new String[] {
+                    "IP", "ERA", "W", "L", "SO", "WHIP"
+            };
+        } else {
+            stats = new String[] {
+                    "BA", "OBP", "AB", "SLG", "HR", "SB"
+            };
+        }
+
+        StringBuilder result =
+                new StringBuilder("Player: " + player.getName());
+
+        result.append("\nMLB team: ")
+                .append(player.getTeam());
+
+        result.append("\nPosition: ")
+                .append(player.getPosition());
+
+        for (String stat : stats) {
+            result.append("\n")
+                    .append(stat)
+                    .append(": ")
+                    .append(player.getStat(stat));
+        }
+
+        return result.toString();
+    }
+
+
+    // Save the evaluation formula for future rankings.
+    private String changeEvaluation(
+            String command, String expression) {
+
+        if (command.equals("EVALFUN")) {
+            battingEvaluation = new SimpleEvaluation(
+                    expression, Database.getBatterStats());
+        } else {
+            pitchingEvaluation = new SimpleEvaluation(
+                    expression, Database.getPitcherStats());
+        }
+
+        return "Eval has been changed to " + expression;
+    }
+
+    // Use the existing hitter ranking for single-stat formulas.
+    private String showBatterRankings(String position) {
+
+        String formula = battingEvaluation.getExpression();
+
+        if (Database.getBatterStats().contains(formula)) {
+            return MainMethod.formatOverall(
+                    position, availablePlayers, formula);
+        }
+
+        String requestedPosition =
+                position.strip().toUpperCase(Locale.ROOT);
+
+        if (!requestedPosition.isEmpty()
+                && (requestedPosition.equals("P")
+                || !Player.getValidPositionSet()
+                        .contains(requestedPosition))) {
+            return "Not a valid position";
+        }
+
+        List<Player> batters = new ArrayList<>();
+
+        for (Player player : availablePlayers) {
+            if (!player.isPitcher()
+                    && !player.isDrafted()
+                    && (requestedPosition.isEmpty()
+                    || player.getPosition()
+                            .equals(requestedPosition))) {
+                batters.add(player);
+            }
+        }
+
+        batters.sort((first, second) -> Double.compare(
+                battingEvaluation.calculate(second),
+                battingEvaluation.calculate(first)));
+
+        return formatEvaluatedPlayers(
+                batters, battingEvaluation, false);
+    }
+
+    // Use the existing pitcher ranking when the formula is IP.
+    private String showPitcherRankings() {
+    	
+        // Stop rankings when Team A has five pitchers.
+        if (draft.getPitcherCount("A") >= Team.MAX_PITCHERS) {
+            return "Team A has already drafted five pitchers.";
+        }
+
+        if (pitchingEvaluation.getExpression().equals("IP")) {
+            return formatPitchers();
+        }
+
+        List<Player> pitchersToRank = new ArrayList<>();
+
+        for (Player player : availablePlayers) {
+            if (player.isPitcher() && !player.isDrafted()) {
+                pitchersToRank.add(player);
+            }
+        }
+
+        pitchersToRank.sort((first, second) -> Double.compare(
+                pitchingEvaluation.calculate(second),
+                pitchingEvaluation.calculate(first)));
+
+        return formatEvaluatedPlayers(
+                pitchersToRank, pitchingEvaluation, true);
+    }
+
+    // Display players with their scores, up to the ranking limit.
+    private String formatEvaluatedPlayers(
+            List<Player> players,
+            SimpleEvaluation evaluation,
+            boolean pitcherRanking) {
+
+        if (players.isEmpty()) {
+            return pitcherRanking
+                    ? "No available pitchers."
+                    : "No available batters.";
+        }
+
+        StringBuilder result = new StringBuilder();
+
+        if (pitcherRanking) {
+            result.append("Pitcher\t")
+                    .append(evaluation.getExpression())
+                    .append("\n");
+        }
+
+        int count = 0;
+
+        for (Player player : players) {
+            if (count == RANKING_LIMIT) {
+                break;
+            }
+
+            if (pitcherRanking) {
+                result.append(player.getName())
+                        .append("\t")
+                        .append(String.format(
+                                Locale.ROOT, "%.3f",
+                                evaluation.calculate(player)));
+            } else {
+                result.append(String.format(
+                        Locale.ROOT,
+                        "%-10s %10s  %10s %10.3f",
+                        player.getName(),
+                        player.getTeam(),
+                        player.getPosition(),
+                        evaluation.calculate(player)));
+            }
+
+            result.append("\n");
+            count++;
+        }
+
+        return result.toString().stripTrailing();
+    }
+
+    // Check the saved file before replacing current draft picks.
+    private String restoreSavedDraft(String filename) {
+
+        try {
+            DraftRestore saved = DraftRestore.read(
+                    filename, availablePlayers, this);
+
+            draft.clearPicks();
+            draftedTeams.clear();
+
+            for (Player player : availablePlayers) {
+                player.setDrafted(false);
+            }
+
+            for (Map.Entry<String, String> pick
+                    : saved.getPicks().entrySet()) {
+
+                Player player = draft.findMatchingPlayers(
+                        pick.getKey(), availablePlayers).get(0);
+
+                draft.draftPlayer(
+                        player.getName(),
+                        pick.getValue(),
+                        player.getPosition());
+
+                recordPick(player.getName(), pick.getValue());
+            }
+
+            battingEvaluation =
+                    saved.getBattingEvaluation();
+
+            pitchingEvaluation =
+                    saved.getPitchingEvaluation();
+
+            return "Restored draft from " + filename;
+
+        } catch (java.io.FileNotFoundException error) {
+            return "Saved draft not found: " + filename;
+
+        } catch (IllegalArgumentException error) {
+            return "Could not restore draft: "
+                    + error.getMessage();
         }
     }
 
