@@ -19,6 +19,42 @@ import org.junit.Test;
 public class DraftIntegrationTest {
 
     @Test
+    public void starsUsesPickOrderAndTeamUsesPositionOrderWithRealPlayers() {
+        Database database = new Database();
+        assertTrue(database.addtoPlayerStatsDBFile(new File("mlb_al_batter_stats_2023.txt")));
+        assertTrue(database.addtoPlayerStatsDBFile(new File("mlb_al_pitching_stats_2023.txt")));
+        assertTrue(database.populateDB());
+        FantasyDraft app = FantasyDraft.fromDatabase(database);
+
+        assertEquals("Team A\nNo players drafted.", app.dispatchCommand("sTaRs a"));
+        assertTrue(app.dispatchCommand("iDrAfT \"Cole, G\"").contains("team A"));
+        assertTrue(app.dispatchCommand("oDrAfT \"Diaz, Yandy\" a").contains("team A"));
+        assertTrue(app.dispatchCommand("oDrAfT \"Bassitt, C\" b").contains("team B"));
+        assertTrue(app.dispatchCommand("iDrAfT \"Civale, A\"").contains("team A"));
+        assertTrue(app.dispatchCommand("oDrAfT \"Cole, G\" b").contains("already drafted"));
+
+        assertEquals("Team A\nP1: Gerrit Cole\n1B: Yandy Díaz\nP2: Aaron Civale",
+                app.dispatchCommand("sTaRs a"));
+        assertEquals("Team A\n1B: Yandy Díaz\nP1: Gerrit Cole\nP2: Aaron Civale",
+                app.dispatchCommand("tEaM a"));
+        assertEquals("Team B\nP1: Chris Bassitt", app.dispatchCommand("STARS B"));
+        assertEquals("Usage: STARS <team>", app.dispatchCommand("STARS"));
+        assertEquals("Usage: STARS <team>", app.dispatchCommand("STARS A B"));
+        assertEquals("Invalid team. Use A, B, C, or D.", app.dispatchCommand("STARS Z"));
+
+        String available = app.dispatchCommand("pOvErAlL");
+        assertEquals(51, available.lines().count());
+        assertFalse(available.contains("Gerrit Cole"));
+        assertFalse(available.contains("Chris Bassitt"));
+        assertFalse(available.contains("Aaron Civale"));
+
+        assertTrue(app.dispatchCommand("IDRAFT \"Castillo, L\"").contains("team A"));
+        assertTrue(app.dispatchCommand("IDRAFT \"Gausman, K\"").contains("team A"));
+        assertTrue(app.dispatchCommand("IDRAFT \"Eflin, Z\"").contains("team A"));
+        assertEquals("Team A has already drafted five pitchers.", app.dispatchCommand("pOvErAlL"));
+    }
+
+    @Test
     public void realDatabasePicksUpdateBothRankingsAndRosters() {
         Database database = new Database();
         assertTrue(database.addtoPlayerStatsDBFile(new File("mlb_al_batter_stats_2023.txt")));

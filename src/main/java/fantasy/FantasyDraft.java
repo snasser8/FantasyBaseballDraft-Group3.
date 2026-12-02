@@ -158,8 +158,10 @@ public class FantasyDraft {
             }
             String command = tokens.get(0).toUpperCase(Locale.ROOT);
             return switch (command) {
-            case "POVERALL" -> tokens.size() == 1 ? showPitcherRankings(): "Usage: POVERALL";
+            	case "POVERALL" -> tokens.size() == 1 ? showPitcherRankings(): "Usage: POVERALL";
                 case "TEAM" -> tokens.size() == 2 ? formatTeam(tokens.get(1)): "Usage: TEAM <team>";
+                case "STARS" -> tokens.size() == 2
+                        ? formatRoster(tokens.get(1), true) : "Usage: STARS <team>";
                 case "OVERALL", "IDRAFT", "ODRAFT" -> runDraftCommand(command, tokens);
                 // Show player stats or change the ranking formulas.
                 case "STATS" -> tokens.size() == 2 ? showPlayerStats(tokens.get(1)): "Usage: STATS \"playerName\"";
@@ -183,10 +185,28 @@ public class FantasyDraft {
     }
 
     public String formatTeam(String teamId) {
+        return formatRoster(teamId, false);
+    }
+
+    private String formatRoster(String teamId, boolean inDraftOrder) {
         String team = teamKey(teamId);
-        String roster = draftedTeams.entrySet().stream()
+        if (!Draft.VALID_TEAMS.contains(team)) {
+            return "Invalid team. Use A, B, C, or D.";
+        }
+
+        Map<String, String> positions = draft.rosterPositions(team);
+        List<String> picks = draftedTeams.entrySet().stream()
                 .filter(pick -> pick.getValue().equals(team))
                 .map(Map.Entry::getKey)
+                .toList();
+
+        // Custom handlers can record picks without a roster position.
+        List<String> ordered = new ArrayList<>(inDraftOrder ? picks : positions.keySet());
+        if (!inDraftOrder) {
+            picks.stream().filter(name -> !positions.containsKey(name)).forEach(ordered::add);
+        }
+        String roster = ordered.stream()
+                .map(name -> positions.containsKey(name) ? positions.get(name) + ": " + name : name)
                 .collect(Collectors.joining("\n"));
         return "Team " + team + "\n" + (roster.isEmpty() ? "No players drafted." : roster);
     }
@@ -199,6 +219,9 @@ public class FantasyDraft {
     }
 
     private String formatPitchers() {
+        if (draft.getPitcherCount("A") >= Team.MAX_PITCHERS) {
+            return "Team A has already drafted five pitchers.";
+        }
         String ranking = pitchers.entrySet().stream()
                 .filter(pitcher -> !isRecordedPick(pitcher.getKey()))
                 .sorted(Map.Entry.<String, BigDecimal>comparingByValue(Comparator.reverseOrder())
@@ -334,6 +357,11 @@ public class FantasyDraft {
 
     // Use the existing pitcher ranking when the formula is IP.
     private String showPitcherRankings() {
+    	
+        // Stop rankings when Team A has five pitchers.
+        if (draft.getPitcherCount("A") >= Team.MAX_PITCHERS) {
+            return "Team A has already drafted five pitchers.";
+        }
 
         if (pitchingEvaluation.getExpression().equals("IP")) {
             return formatPitchers();

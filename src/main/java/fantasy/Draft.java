@@ -14,7 +14,7 @@ import java.util.function.Predicate;
 
 /** Records picks for four fantasy teams and prevents duplicate selections. */
 public class Draft {
-    private static final Set<String> VALID_TEAMS = Set.of("A", "B", "C", "D");
+    static final Set<String> VALID_TEAMS = Set.of("A", "B", "C", "D");
 
     private final Map<String, Team> teams = new LinkedHashMap<>();
     private final Set<String> draftedPlayers = new HashSet<>();
@@ -54,6 +54,11 @@ public class Draft {
         }
         Team team = teams.get(teamId.strip().toUpperCase(Locale.ROOT));
         return team == null ? "" : team.getRoster();
+    }
+
+    Map<String, String> rosterPositions(String teamId) {
+        Team team = teams.get(teamId);
+        return team == null ? Map.of() : team.rosterPositions();
     }
 
     public int getPitcherCount(String teamId) {

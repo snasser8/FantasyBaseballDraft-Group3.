@@ -32,3 +32,13 @@ IDRAFT — Drafts a player to Team A.
 ODRAFT — Records a draft pick for Teams A, B, C, or D.
 TEAM — Displays players drafted by a team.
 POVERALL — Displays the top 50 available pitchers by innings pitched.
+
+Second sprint's working commands:
+
+OVERALL — Lists available batters by batting average, with an optional position filter.
+POVERALL — Lists available pitchers by innings pitched until Team A fills its five pitcher slots.
+IDRAFT — Drafts a player to Team A.
+ODRAFT — Records a draft pick for Teams A, B, C, or D.
+TEAM — Shows a fantasy roster in position order.
+STARS — Shows a fantasy roster in the order the players were drafted.
+QUIT — Exits the Sprint 2 command loop.
