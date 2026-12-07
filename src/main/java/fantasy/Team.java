@@ -4,7 +4,7 @@ import java.util.*;
 
 /** A fantasy team with eight fielders and up to five pitchers. */
 public class Team {
-    private static final List<String> FIELD_POSITIONS = List.of(
+    static final List<String> FIELD_POSITIONS = List.of(
             "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF");
     static final int MAX_PITCHERS = 5;
 

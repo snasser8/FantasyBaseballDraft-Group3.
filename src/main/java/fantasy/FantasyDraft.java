@@ -2,6 +2,7 @@ package fantasy;
 
 import java.io.File;
 import java.io.InputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -12,6 +13,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Scanner;
+import java.util.Set;
+import java.util.function.ToDoubleFunction;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,6 +24,27 @@ public class FantasyDraft {
     private static final Pattern TOKEN = Pattern.compile("\\G\\s*(?:\"([^\"]*)\"|([^\\s\"]+))(?=\\s|$)");
 
     private static final int RANKING_LIMIT = 50;
+
+    private static final String HELP = """
+            OVERALL [position]
+            POVERALL
+            IDRAFT "playerName"
+            ODRAFT "playerName" B|C|D
+            TEAM A|B|C|D
+            STARS A|B|C|D
+            STATS "playerName"
+            EVALFUN expression
+            PEVALFUN expression
+            WEIGHT position weight [...]
+            SWEIGHT statistic weight [...]
+            SAVE filename
+            RESTORE filename
+            QUIT
+            HELP""";
+
+    private final Map<String, Double> positionWeights = new LinkedHashMap<>();
+    private Map<String, Double> statWeights = Map.of();
+    private String nextTeam = "A";
 
     private final Map<String, BigDecimal> pitchers;
     private final Draft draft = new Draft();
@@ -168,6 +192,18 @@ public class FantasyDraft {
                 case "EVALFUN", "PEVALFUN" -> changeEvaluation(command,input.strip().substring(tokens.get(0).length()).strip());
                 // Load a previously saved fantasy draft.
                 case "RESTORE" -> tokens.size() == 2 ? restoreSavedDraft(tokens.get(1)): "Usage: RESTORE filename";
+                case "SAVE" -> tokens.size() == 2 ? saveDraft(tokens.get(1)) : "Usage: SAVE filename";
+                case "HELP" -> tokens.size() == 1 ? HELP : "Usage: HELP";
+                case "WEIGHT" -> {
+                    positionWeights.putAll(RankingWeights.parse(tokens.subList(1, tokens.size()),
+                            Set.copyOf(Team.FIELD_POSITIONS), true));
+                    yield "Position weights updated.";
+                }
+                case "SWEIGHT" -> {
+                    statWeights = RankingWeights.parse(tokens.subList(1, tokens.size()),
+                            Database.getBatterStats(), false);
+                    yield "Hitter statistic weights updated.";
+                }
                 case "QUIT" -> tokens.size() == 1 ? "" : "Usage: QUIT";
                 default -> "Unknown command: " + tokens.get(0);
             };
@@ -234,16 +270,93 @@ public class FantasyDraft {
 
     public void run(InputStream input, PrintStream output) {
         Scanner scanner = new Scanner(input);
-        while (scanner.hasNextLine()) {
-            String line = scanner.nextLine().strip();
-            if (line.equalsIgnoreCase("QUIT")) {
+        while (true) {
+            output.print(nextTeam.equals("A") ? "Your turn: " : "Opponent " + nextTeam + "'s turn: ");
+            output.flush();
+            if (!scanner.hasNextLine()) {
                 return;
             }
-            String response = dispatchCommand(line);
-            if (!response.isEmpty()) {
-                output.println(response);
+            String line = scanner.nextLine().strip();
+            if (line.equalsIgnoreCase("QUIT")) {
+                if (confirmQuit(scanner, output)) {
+                    return;
+                }
+            } else {
+                String response = dispatchConsoleCommand(line);
+                if (!response.isEmpty()) {
+                    output.println(response);
+                }
             }
         }
+    }
+
+    private String dispatchConsoleCommand(String line) {
+        List<String> tokens;
+        try {
+            tokens = parseCommand(line);
+        } catch (IllegalArgumentException error) {
+            return error.getMessage();
+        }
+        if (tokens.isEmpty()) {
+            return "";
+        }
+        String command = tokens.get(0).toUpperCase(Locale.ROOT);
+        if (command.equals("ODRAFT") && nextTeam.equals("A")) {
+            return "It's your turn to draft";
+        }
+        if ((command.equals("IDRAFT") && !nextTeam.equals("A"))
+                || (command.equals("ODRAFT") && tokens.size() == 3
+                        && !nextTeam.equalsIgnoreCase(tokens.get(2)))) {
+            return "It is " + nextTeam + "'s turn to draft, use ODRAFT to record";
+        }
+        int previousPicks = draftedTeams.size();
+        String response = dispatchCommand(line);
+        if ((command.equals("IDRAFT") || command.equals("ODRAFT"))
+                && draftedTeams.size() > previousPicks) {
+            nextTeam = nextTeam.equals("D") ? "A" : String.valueOf((char) (nextTeam.charAt(0) + 1));
+        }
+        return response;
+    }
+
+    private boolean confirmQuit(Scanner scanner, PrintStream output) {
+        output.println("Would you like to save? (y/n)");
+        while (scanner.hasNextLine()) {
+            String answer = scanner.nextLine().strip();
+            if (answer.equalsIgnoreCase("n") || answer.equalsIgnoreCase("no")) {
+                return true;
+            }
+            if (answer.equalsIgnoreCase("y") || answer.equalsIgnoreCase("yes")) {
+                output.println("Enter a filename:");
+                if (!scanner.hasNextLine()) {
+                    return true;
+                }
+                String filename = scanner.nextLine().strip();
+                try {
+                    writeDraft(filename);
+                    output.println("Fantasy draft state saved to file.");
+                    return true;
+                } catch (IOException | IllegalArgumentException error) {
+                    output.println("Could not save draft: " + error.getMessage());
+                    return false;
+                }
+            }
+            output.println("Please enter y or n.");
+        }
+        return true;
+    }
+
+    private String saveDraft(String filename) {
+        try {
+            writeDraft(filename);
+            return "Fantasy draft state saved to file.";
+        } catch (IOException error) {
+            return "Could not save draft: " + error.getMessage();
+        }
+    }
+
+    private void writeDraft(String filename) throws IOException {
+        DraftRestore.write(filename, draftedTeams, battingEvaluation.getExpression(),
+                pitchingEvaluation.getExpression(), nextTeam, positionWeights, statWeights);
     }
 
     // Show batting or pitching statistics for one player.
@@ -307,6 +420,7 @@ public class FantasyDraft {
         if (command.equals("EVALFUN")) {
             battingEvaluation = new SimpleEvaluation(
                     expression, Database.getBatterStats());
+            statWeights = Map.of();
         } else {
             pitchingEvaluation = new SimpleEvaluation(
                     expression, Database.getPitcherStats());
@@ -320,7 +434,9 @@ public class FantasyDraft {
 
         String formula = battingEvaluation.getExpression();
 
-        if (Database.getBatterStats().contains(formula)) {
+        boolean usePositionWeights = position.isBlank() && !positionWeights.isEmpty();
+        if (Database.getBatterStats().contains(formula) && statWeights.isEmpty()
+                && !usePositionWeights) {
             return MainMethod.formatOverall(
                     position, availablePlayers, formula);
         }
@@ -347,12 +463,15 @@ public class FantasyDraft {
             }
         }
 
-        batters.sort((first, second) -> Double.compare(
-                battingEvaluation.calculate(second),
-                battingEvaluation.calculate(first)));
+        ToDoubleFunction<Player> score = player -> battingEvaluation.calculate(player, statWeights)
+                * (usePositionWeights ? positionWeights.getOrDefault(player.getPosition(), 1.0) : 1.0);
+        Comparator<Player> ordering = Comparator.comparingDouble(score);
+        if (!formula.equals("RK") || !statWeights.isEmpty() || usePositionWeights) {
+            ordering = ordering.reversed();
+        }
+        batters.sort(ordering.thenComparing(Player::getName));
 
-        return formatEvaluatedPlayers(
-                batters, battingEvaluation, false);
+        return formatEvaluatedPlayers(batters, score, null);
     }
 
     // Use the existing pitcher ranking when the formula is IP.
@@ -380,14 +499,15 @@ public class FantasyDraft {
                 pitchingEvaluation.calculate(first)));
 
         return formatEvaluatedPlayers(
-                pitchersToRank, pitchingEvaluation, true);
+                pitchersToRank, pitchingEvaluation::calculate, pitchingEvaluation.getExpression());
     }
 
     // Display players with their scores, up to the ranking limit.
     private String formatEvaluatedPlayers(
             List<Player> players,
-            SimpleEvaluation evaluation,
-            boolean pitcherRanking) {
+            ToDoubleFunction<Player> score,
+            String pitcherExpression) {
+        boolean pitcherRanking = pitcherExpression != null;
 
         if (players.isEmpty()) {
             return pitcherRanking
@@ -399,7 +519,7 @@ public class FantasyDraft {
 
         if (pitcherRanking) {
             result.append("Pitcher\t")
-                    .append(evaluation.getExpression())
+                    .append(pitcherExpression)
                     .append("\n");
         }
 
@@ -415,7 +535,7 @@ public class FantasyDraft {
                         .append("\t")
                         .append(String.format(
                                 Locale.ROOT, "%.3f",
-                                evaluation.calculate(player)));
+                                score.applyAsDouble(player)));
             } else {
                 result.append(String.format(
                         Locale.ROOT,
@@ -423,7 +543,7 @@ public class FantasyDraft {
                         player.getName(),
                         player.getTeam(),
                         player.getPosition(),
-                        evaluation.calculate(player)));
+                        score.applyAsDouble(player)));
             }
 
             result.append("\n");
@@ -466,6 +586,10 @@ public class FantasyDraft {
 
             pitchingEvaluation =
                     saved.getPitchingEvaluation();
+            nextTeam = saved.getNextTeam();
+            positionWeights.clear();
+            positionWeights.putAll(saved.getPositionWeights());
+            statWeights = saved.getStatWeights();
 
             return "Restored draft from " + filename;
 
