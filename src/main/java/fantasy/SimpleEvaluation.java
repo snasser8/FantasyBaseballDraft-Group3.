@@ -3,6 +3,7 @@ package fantasy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.StringTokenizer;
 
@@ -63,6 +64,10 @@ class SimpleEvaluation {
 
     // Calculate the ranking score for one player.
     double calculate(Player player) {
+        return calculate(player, Map.of());
+    }
+
+    double calculate(Player player, Map<String, Double> weights) {
         List<Double> numbers = new ArrayList<>();
         List<String> operators = new ArrayList<>();
 
@@ -72,7 +77,8 @@ class SimpleEvaluation {
             if (index % 2 == 1) {
                 operators.add(part);
             } else if (allowedStats.contains(part)) {
-                numbers.add(player.getStat(part));
+                String stat = part.equals("AVG") ? "BA" : part;
+                numbers.add(player.getStat(part) * weights.getOrDefault(stat, 1.0));
             } else {
                 numbers.add(Double.parseDouble(part));
             }

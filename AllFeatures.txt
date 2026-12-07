@@ -1,4 +1,6 @@
 First Burndown is https://docs.google.com/spreadsheets/d/1rBK25FKfF8457e3FpxJTjFiR8StWXQDGZ75ayG1NWF8/edit?gid=1060632366#gid=1060632366
+Second Burndown is https://docs.google.com/spreadsheets/d/1VNUJL-V5lZpx06EzAHB0AA-gWARAOYFS98cTYf-PWW0/edit#gid=1060632366
+Third Burndown is https://docs.google.com/spreadsheets/d/19-ieAv-HyALrc-GEX43HyPgItHsWTZ9Jjl8IbV3Ak84/edit#gid=1060632366
 Features document URL: https://docs.google.com/document/d/1b39TDXpGVR0usgtvJ6R5spz4a-E9GDn-mUNotW6qSCk/edit?tab=t.0
 
 Fantasy Baseball Draft - Group 3
@@ -42,3 +44,22 @@ ODRAFT — Records a draft pick for Teams A, B, C, or D.
 TEAM — Shows a fantasy roster in position order.
 STARS — Shows a fantasy roster in the order the players were drafted.
 QUIT — Exits the Sprint 2 command loop.
+
+Third sprint's working commands:
+
+OVERALL and POVERALL — Rank available players using their current evaluation formulas.
+EVALFUN and PEVALFUN — Set the hitter and pitcher evaluation formulas.
+IDRAFT and ODRAFT — Record picks in round-robin order in the console.
+TEAM and STARS — Show the roster by position or by draft order.
+STATS — Shows selected batting or pitching statistics for a named player.
+SAVE and RESTORE — Store and reload the draft, evaluation settings, and next turn.
+HELP — Lists commands and syntax.
+QUIT — Offers to save the draft before exiting.
+
+Extra credit:
+WEIGHT — Applies positional weights to OVERALL without a position argument.
+SWEIGHT — Changes the weights of individual statistics in the hitter formula.
+Round-robin prompting — Prompts for the current team and preserves its turn in a saved draft.
+
+Missing Features:
+Standalone MLB team and player-list commands. Player lookup is available through STATS and the draft commands.
