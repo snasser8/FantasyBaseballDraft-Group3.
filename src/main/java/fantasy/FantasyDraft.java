@@ -381,15 +381,21 @@ public class FantasyDraft {
                     + player.getName();
         }
 
+        // Show all available statistics for the player's position.
         String[] stats;
-
         if (player.isPitcher()) {
             stats = new String[] {
-                    "IP", "ERA", "W", "L", "SO", "WHIP"
+                    "G", "GS", "W", "L", "W-L%", "ERA", "IP", "H", "R", "ER",
+                    "HR", "BB", "IBB", "SO", "SV", "WHIP", "FIP", "H9",
+                    "HR9", "BB9", "SO9", "SO/W", "GF", "CG", "SHO", "HBP",
+                    "BK", "WP", "BF", "ERA+", "RK", "AGE"
             };
         } else {
             stats = new String[] {
-                    "BA", "OBP", "AB", "SLG", "HR", "SB"
+                    "BA", "OBP", "AB", "SLG", "HR", "SB", "G", "PA",
+                    "R", "H", "2B", "3B", "RBI", "CS", "BB", "SO",
+                    "OPS", "OPS+", "TB", "GDP", "HBP", "SH", "SF",
+                    "IBB", "RK", "AGE"
             };
         }
 

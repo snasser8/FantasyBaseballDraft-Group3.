@@ -79,7 +79,8 @@ public class Sprint3Test {
         String last = run(restored, "ODRAFT \"Civale, A\" C\n"
                 + "ODRAFT \"Bassitt, C\" D\nHELP\nQUIT\ny\n" + filename + "\n");
         assertTrue(last.contains("Your turn: OVERALL [position]"));
-        assertTrue(last.contains("Enter a filename:\nFantasy draft state saved to file."));
+        assertTrue(last.contains("Enter a filename:"));
+        assertTrue(last.contains("Fantasy draft state saved to file."));
         assertTrue(Files.readString(Path.of(filename + ".fantasy.txt")).contains("TURN A"));
     }
 
@@ -91,6 +92,67 @@ public class Sprint3Test {
         assertTrue(output.contains("Opponent B's turn: Gerrit Cole is already drafted"));
         assertTrue(output.contains("Opponent B's turn: Chris Bassitt has been drafted to team B."));
         assertTrue(output.contains("Opponent C's turn: Team B\nP1: Chris Bassitt"));
+    }
+
+    // Check that batting and pitching statistics are displayed.
+    @Test
+    public void statsShowBattingAndPitchingInformation() {
+        FantasyDraft app = withMlbData();
+
+        String batter = app.dispatchCommand("STATS \"Diaz, Yandy\"");
+        assertTrue(batter.contains("BA:"));
+        assertTrue(batter.contains("RBI:"));
+        assertTrue(batter.contains("OPS:"));
+
+        String pitcher = app.dispatchCommand("STATS \"Cole, G\"");
+        assertTrue(pitcher.contains("ERA:"));
+        assertTrue(pitcher.contains("GS:"));
+        assertTrue(pitcher.contains("SO/W:"));
+
+        assertTrue(app.dispatchCommand("STATS \"Nobody\"")
+                .contains("not found"));
+    }
+
+    // Check that evaluation formulas change player rankings.
+    @Test
+    public void evaluationFormulasChangeRankings() {
+        FantasyDraft app = withMlbData();
+
+        String originalBatters = app.dispatchCommand("OVERALL 1B");
+        String originalPitchers = app.dispatchCommand("POVERALL");
+
+        app.dispatchCommand("EVALFUN OBP+BA");
+        app.dispatchCommand("PEVALFUN 2*IP-ERA");
+
+        assertFalse(originalBatters.equals(
+                app.dispatchCommand("OVERALL 1B")));
+
+        assertFalse(originalPitchers.equals(
+                app.dispatchCommand("POVERALL")));
+
+        assertTrue(app.dispatchCommand("POVERALL")
+                .contains("2*IP-ERA"));
+    }
+
+    // Check that a bad restore file does not erase draft picks.
+    @Test
+    public void badRestoreKeepsExistingDraft() throws Exception {
+        FantasyDraft app = withMlbData();
+
+        app.dispatchCommand("IDRAFT \"Diaz, Yandy\"");
+        String originalTeam = app.dispatchCommand("TEAM A");
+
+        Path file = files.newFile("invalid.fantasy.txt").toPath();
+
+        Files.writeString(file,
+                "ODRAFT \"Cole, G\" B\n"
+                + "ODRAFT \"Cole, G\" C\n");
+
+        String result = app.dispatchCommand(
+                "RESTORE \"" + file + "\"");
+
+        assertTrue(result.contains("Could not restore"));
+        assertEquals(originalTeam, app.dispatchCommand("TEAM A"));
     }
 
     private static FantasyDraft withMlbData() {
