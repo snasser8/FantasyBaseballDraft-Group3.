@@ -2,11 +2,18 @@ package fantasy;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Scanner;
+import java.util.Set;
 
 /** Reads saved draft picks from a .fantasy.txt file. */
 class DraftRestore {
@@ -22,6 +29,10 @@ class DraftRestore {
     private SimpleEvaluation pitchingEvaluation =
             new SimpleEvaluation("IP", Database.getPitcherStats());
 
+    private final Map<String, Double> positionWeights = new LinkedHashMap<>();
+    private Map<String, Double> statWeights = Map.of();
+    private String nextTeam = "A";
+
     private DraftRestore() {
     }
 
@@ -32,17 +43,10 @@ class DraftRestore {
             FantasyDraft commandParser)
             throws FileNotFoundException {
 
-        String filePath = filename;
-
-        if (!filePath.toLowerCase(Locale.ROOT)
-                .endsWith(FILE_EXTENSION)) {
-            filePath += FILE_EXTENSION;
-        }
-
         DraftRestore saved = new DraftRestore();
         Draft draftCheck = new Draft();
 
-        try (Scanner file = new Scanner(new File(filePath))) {
+        try (Scanner file = new Scanner(new File(savePath(filename).toString()), StandardCharsets.UTF_8.name())) {
             while (file.hasNextLine()) {
                 String line = file.nextLine().strip();
 
@@ -74,10 +78,32 @@ class DraftRestore {
         String command =
                 words.get(0).toUpperCase(Locale.ROOT);
 
+        switch (command) {
+            case "TURN" -> {
+                if (words.size() != 2 || !Draft.VALID_TEAMS.contains(words.get(1))) {
+                    throw new IllegalArgumentException("Invalid saved draft turn.");
+                }
+                nextTeam = words.get(1);
+                return;
+            }
+            case "WEIGHT" -> {
+                positionWeights.putAll(RankingWeights.parse(
+                        words.subList(1, words.size()), Set.copyOf(Team.FIELD_POSITIONS), true));
+                return;
+            }
+            case "SWEIGHT" -> {
+                statWeights = RankingWeights.parse(
+                        words.subList(1, words.size()), Database.getBatterStats(), false);
+                return;
+            }
+            default -> { }
+        }
+
         if (command.equals("EVALFUN")) {
             battingEvaluation = new SimpleEvaluation(
                     line.substring(command.length()),
                     Database.getBatterStats());
+            statWeights = Map.of();
             return;
         }
 
@@ -109,6 +135,58 @@ class DraftRestore {
         if (picks.size() == previousCount) {
             throw new IllegalArgumentException(result);
         }
+    }
+
+    static void write(String filename, Map<String, String> picks,
+                      String batting, String pitching, String nextTeam,
+                      Map<String, Double> positionWeights, Map<String, Double> statWeights)
+            throws IOException {
+        Path target = savePath(filename).toAbsolutePath();
+        List<String> lines = new ArrayList<>();
+        lines.add("EVALFUN " + batting);
+        lines.add("PEVALFUN " + pitching);
+        lines.add("TURN " + nextTeam);
+        appendWeights(lines, "WEIGHT", positionWeights);
+        appendWeights(lines, "SWEIGHT", statWeights);
+        picks.forEach((player, team) -> lines.add("ODRAFT \"" + player + "\" " + team));
+
+        Path temporary = Files.createTempFile(target.getParent(), ".fantasy-", ".tmp");
+        try {
+            Files.write(temporary, lines, StandardCharsets.UTF_8);
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private static void appendWeights(List<String> lines, String command,
+                                      Map<String, Double> weights) {
+        if (!weights.isEmpty()) {
+            StringBuilder line = new StringBuilder(command);
+            weights.forEach((name, weight) -> line.append(' ').append(name).append(' ').append(weight));
+            lines.add(line.toString());
+        }
+    }
+
+    private static Path savePath(String filename) {
+        if (filename.isBlank()) {
+            throw new IllegalArgumentException("Enter a draft filename.");
+        }
+        return Path.of(filename.toLowerCase(Locale.ROOT).endsWith(FILE_EXTENSION)
+                ? filename : filename + FILE_EXTENSION);
+    }
+
+    Map<String, Double> getPositionWeights() {
+        return Map.copyOf(positionWeights);
+    }
+
+    Map<String, Double> getStatWeights() {
+        return Map.copyOf(statWeights);
+    }
+
+    String getNextTeam() {
+        return nextTeam;
     }
 
     // Return the draft picks found in the file.

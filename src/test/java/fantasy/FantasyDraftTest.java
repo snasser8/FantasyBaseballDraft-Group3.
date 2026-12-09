@@ -51,12 +51,14 @@ public class FantasyDraftTest {
             return "Drafted " + args.get(0);
         });
 
-        String commands = "TEAM\nIDRAFT \"Sample Player\"\nTEAM A\nquit\nTEAM B\n";
+        String commands = "TEAM\nIDRAFT \"Sample Player\"\nTEAM A\nquit\nn\nTEAM B\n";
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         app.run(new ByteArrayInputStream(commands.getBytes(StandardCharsets.UTF_8)),
                 new PrintStream(output, true, StandardCharsets.UTF_8));
 
-        assertEquals(List.of("Usage: TEAM <team>", "Drafted Sample Player", "Team A", "Sample Player"),
+        assertEquals(List.of("Your turn: Usage: TEAM <team>", "Your turn: Drafted Sample Player",
+                        "Opponent B's turn: Team A", "Sample Player",
+                        "Opponent B's turn: Would you like to save? (y/n)"),
                 output.toString(StandardCharsets.UTF_8).lines().toList());
     }
 }
